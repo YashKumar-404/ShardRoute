@@ -1,0 +1,39 @@
+x-owner: &owner
+  build:
+    context: .
+    target: node
+  read_only: true
+  cap_drop: [ALL]
+
+x-settings: &settings
+  SR_NODES: "4"
+  SR_POLICY: "${SR_POLICY:-token}"
+  SR_LIMIT: "${SR_LIMIT:-5}"
+  SR_WINDOW_MS: "${SR_WINDOW_MS:-10000}"
+
+services:
+  node0:
+    <<: *owner
+    environment: {<<: *settings, SR_NODE: "0"}
+    ports: ["127.0.0.1:8081:8080"]
+  node1:
+    <<: *owner
+    environment: {<<: *settings, SR_NODE: "1"}
+    ports: ["127.0.0.1:8082:8080"]
+  node2:
+    <<: *owner
+    environment: {<<: *settings, SR_NODE: "2"}
+    ports: ["127.0.0.1:8083:8080"]
+  node3:
+    <<: *owner
+    environment: {<<: *settings, SR_NODE: "3"}
+    ports: ["127.0.0.1:8084:8080"]
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,mode=1777,size=8m"]
+    read_only: true
+    cap_drop: [ALL]
+    depends_on: [node0, node1, node2, node3]
+    ports: ["127.0.0.1:8090:8090"]

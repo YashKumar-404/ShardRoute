@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShardRoute · Load test</title>
+<style>
+*{box-sizing:border-box}
+body{--ink:#162f35;--gray:#566d71;--line:#d7e1df;--ok:#007854;--bad:#be4b23;
+margin:0;background:#f4f7f6;color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:22px 30px 40px}
+header,.row,form{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;letter-spacing:-.6px;font-weight:720;display:flex;align-items:center;gap:10px}
+small,#policy,p{color:var(--gray);margin:0}
+#status{font-size:14px;font-weight:600}
+h1{font-size:clamp(27px,4vw,37px);line-height:1.2;letter-spacing:-1.5px;margin:24px 0 4px}
+h2{font-size:17px;letter-spacing:-.35px;margin:0}
+section{background:white;border-radius:14px;border:1px solid var(--line);padding:20px 24px;margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+strong{display:block;font-size:clamp(21px,3.1vw,32px);letter-spacing:-1px;line-height:1.4}
+label, .metric{display:block;font-weight:550;font-size:13px;color:var(--gray)}
+.good{color:var(--ok)}.bad{color:var(--bad)}
+.muted{font-size:13px;color:var(--gray)}
+#chart{width:100%;height:135px;display:block;margin:12px 0 2px}
+#nodes{margin-top:8px}
+.node{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;border-top:1px solid #eaf0ee;padding:7px 0;font-size:14px}
+.node :not(:first-child){text-align:right}
+#nodes .node:first-child{border:none;color:var(--gray);font-size:12px}
+form{justify-content:flex-start;margin-top:12px;flex-wrap:wrap}
+input,select,button{min-width:0;border-radius:8px;border:1px solid #c7d5d3;padding:10px 12px;background:white;color:var(--ink);font:inherit}
+input{flex:1 1 145px}
+button{background:var(--ink);color:white;cursor:pointer;font-weight:600;border-color:var(--ink)}
+button+button{background:white;color:var(--ink);border-color:#a1b7b2}
+button:hover{background:#006f59;color:white}
+button:disabled{opacity:.55}
+#result{margin-top:14px;padding:12px;background:#f4f7f6;border-radius:8px;font-size:14px}
+footer{margin-top:12px}
+@media(max-width:680px){main{padding:16px}section{padding:16px}.grid{grid-template-columns:1fr 1fr}
+.row{align-items:flex-start;flex-direction:column;gap:4px}form{gap:8px}button{flex:1 0 45%;font-size:14px}
+.node{font-size:12px;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:4px}#status{font-size:12px}.brand{font-size:18px}}
+</style>
+<style>
+:root{color-scheme:light}
+body{--ink:#15243b;--gray:#59687d;--line:#dce3eb;--ok:#027963;--bad:#b8491e;background:#f5f7fb;font-size:14px}
+[hidden]{display:none!important}
+main{max-width:1210px;padding:0 32px 24px}
+.top{background:#102138;color:white}
+header{max-width:1210px;margin:auto;padding:0 32px;min-height:65px;border:0;gap:32px}
+nav{display:flex;margin-right:auto;gap:24px}
+nav button{border:0;border-radius:0;border-bottom:3px solid transparent;padding:21px 0 18px;color:#b7c6d8;background:none;font-size:14px}
+nav button:hover,nav button[aria-pressed=true]{border-color:#51deba;background:none;color:white}
+#status{color:#a3f5d5;font-size:12px;font-weight:500}
+#status.bad{color:#ffb892}
+#status:before,.dot:before{content:"";display:inline-block;border-radius:50%;width:7px;height:7px;background:currentColor;margin:0 7px 1px 0}
+h1{font-size:30px;letter-spacing:-1.1px;margin:0 0 5px}
+h2{font-size:16px}
+section{margin-top:16px;border-radius:12px;border-color:var(--line);box-shadow:0 2px 4px #14284203}
+.intro{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:26px 0 18px}
+#controls{margin:0;align-items:end;gap:10px}
+#controls label{font-size:12px}
+#controls select{display:block;width:100%;padding:0 26px 0 12px;border-color:#cad4e1;font-size:14px;font-weight:500;margin-top:4px;height:40px}
+#run{display:flex;justify-content:center;align-items:center;gap:8px;height:40px;background:#006c5b;border:0;min-width:152px;font-size:14px}
+#run>span:first-child{width:0;height:0;border-left:10px solid white;border-top:6px solid transparent;border-bottom:6px solid transparent}
+#run.stop>span:first-child{width:10px;height:10px;background:white;border:none}
+#run:hover{background:#005647}#run.stop{background:#ab392d}
+#run:disabled{cursor:default}
+#summary{padding:0;overflow:hidden}
+.runline{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:13px 21px;border-bottom:1px solid var(--line);font-size:13px;color:var(--gray)}
+#phase{font-size:12px;font-weight:650;color:#485c72;background:#edf2f8;padding:4px 10px;border-radius:6px}
+#phase.on{color:#006754;background:#dcf8ec}
+#phase.bad{color:#a13a11;background:#fff0e7}
+#elapsed{margin-left:auto}
+#track{height:3px;background:#edf2f7}
+#fill{height:100%;background:#009c80;transition:width .25s;width:0}
+#metrics{padding:20px 0;gap:0}
+#metrics>div{padding:0 22px;border-right:1px solid var(--line)}
+#metrics>div:last-child{border:0}
+strong{font-size:clamp(22px,2.5vw,32px);font-weight:650;letter-spacing:-.9px;margin:3px 0}
+small{font-size:12px}
+#message{margin:12px 0 0;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.pair section{min-width:0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin:10px 0 5px;color:var(--gray)}
+.legend i{display:inline-block;background:var(--c);width:15px;height:3px;vertical-align:middle;margin-right:5px;border-radius:3px}
+.plot{position:relative}
+.plot svg{display:block;width:100%;height:184px;overflow:visible}
+.empty{position:absolute;inset:0;display:grid;place-content:center;pointer-events:none}
+.empty span{background:white;color:var(--gray);font-size:13px;padding:5px 10px}
+table{width:100%;border-collapse:collapse;text-align:right;margin-top:8px;font-size:14px}
+th,td{padding:10px 0 10px 14px;border-bottom:1px solid #e7edf3;white-space:nowrap}
+th{font-size:12px;font-weight:550;color:var(--gray)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}td:nth-child(2){font-weight:650}
+.share{display:inline-block;width:80px;height:6px;border-radius:4px;background:#e9eff7;margin-right:12px;vertical-align:middle;overflow:hidden}
+.share b{display:block;background:#3872d8;height:100%}
+#owners{padding-bottom:9px}
+#save{color:#1a57ae;font-weight:600;text-decoration:none}
+#save:hover{text-decoration:underline}
+#config{font-size:13px}
+footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+@media(max-width:920px){.intro{align-items:flex-start;flex-direction:column;gap:12px}#metrics>div{padding:0 14px}.pair section{padding:16px}.share{width:55px}}
+@media(max-width:740px){main,header{padding-left:15px;padding-right:15px}header{flex-wrap:wrap;padding-top:12px;gap:0;justify-content:space-between}nav{order:3;width:100%}nav button{padding:13px 0 10px;flex:none}.pair{grid-template-columns:minmax(0,1fr);gap:0}#metrics{grid-template-columns:1fr 1fr;row-gap:18px;padding:15px 0}#metrics>div:nth-child(2){border:none}#metrics small{font-size:11px}.metric{font-size:12px}strong{font-size:22px}.intro{margin:18px 0 0}.intro h1{font-size:25px}.runline{padding:10px 14px;gap:7px}#config{order:4;width:100%;font-size:12px}#controls{width:100%}#controls label{flex:1}#controls select{padding:0 4px;font-size:13px}#run{flex:1 0 140px}#owners{padding:14px 12px 6px}td,th{padding:9px 0 9px 5px;font-size:12px}.share{display:none}#owners .row{align-items:start;flex-direction:column;gap:4px}}
+@media(max-width:490px){#run{flex-basis:100%}td:nth-child(5),th:nth-child(5){display:none}td,th{font-size:clamp(10px,3.2vw,12px)}#status{font-size:11px}#metrics>div{padding:0 10px}.brand{font-size:17px}}
+</style>
+<div class="top">
+<header><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+<path d="M3 8 15 2l12 6-12 6z" fill="#6de6c6"/><path d="m3 14 12 6 12-6M3 21l12 6 12-6" fill="none" stroke="#6de6c6" stroke-width="3"/>
+</svg>ShardRoute</div>
+<nav aria-label="Dashboard"><button id="benchTab" aria-pressed="true">Benchmark</button><button id="demoTab" aria-pressed="false">Quota demo</button></nav>
+<span id="status">Connecting…</span></header></div>
+<main>
+<div id="benchmark">
+<div class="intro"><div><h1>Load test</h1><p id="goal">Target 1,000,000 accepted requests every second.</p></div>
+<form id="controls">
+<label>Policy<select id="mode"><option value="token">Token bucket</option><option value="sliding">Sliding window</option></select></label>
+<label>Duration<select id="duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60" selected>60 seconds</option></select></label>
+<button type="submit" id="run" disabled><span aria-hidden="true"></span><span id="action">Start Load Test</span></button>
+</form></div>
+<p id="message" role="alert" class="bad" hidden></p>
+<section id="summary">
+<div class="runline"><span id="phase" class="dot" role="status">Ready</span><span id="config">4 nodes · 16 connections · 16 requests per batch</span><span id="elapsed"></span><a id="save" hidden download="shardroute-run.json">Download JSON ↓</a></div>
+<div id="track"><div id="fill"></div></div>
+<div class="grid" id="metrics">
+<div><span id="rpsLabel" class="metric">Live RPS</span><strong id="rps">—</strong><small id="volume">Verified requests</small></div>
+<div><span id="acceptLabel" class="metric">Allowed / sec</span><strong id="accept" class="good">—</strong><small id="acceptedTotal">HTTP 200</small></div>
+<div><span id="rejectLabel" class="metric">Rate limited / sec</span><strong id="reject" class="bad">—</strong><small id="rejectedTotal">HTTP 429</small></div>
+<div><span class="metric">p99 batch latency</span><strong id="p99">—</strong><small id="median">Microseconds</small></div>
+</div></section>
+<div class="pair">
+<section><div class="row"><h2>Throughput</h2><small>Requests / sec</small></div>
+<div class="legend"><span><i style="--c:#2b65d9"></i>Total</span><span><i style="--c:#00866b"></i>Allowed</span><span><i style="--c:#ce5823"></i>Rate limited</span></div>
+<div class="plot"><svg id="traffic" role="img" aria-label="Verified, allowed and rate limited requests per second"></svg><div class="empty"><span>Waiting for traffic</span></div></div><small id="slowest"></small>
+</section>
+<section><div class="row"><h2>Batch latency</h2><small>Microseconds (µs)</small></div>
+<div class="legend"><span><i style="--c:#00866b"></i>p50</span><span><i style="--c:#2b65d9"></i>p95</span><span><i style="--c:#8550c4"></i>p99</span></div>
+<div class="plot"><svg id="latency" role="img" aria-label="Batch latency percentiles in microseconds"></svg><div class="empty"><span>Waiting for samples</span></div></div><small id="worst"></small>
+</section></div>
+<section id="owners"><div class="row"><h2>Per-node performance</h2><small id="basis">One worker per node</small></div>
+<table><thead><tr><th>Owner</th><th id="nodeRate">Live RPS</th><th>Allowed</th><th>Limited</th><th>Share of traffic</th></tr></thead><tbody id="benchNodes"></tbody></table>
+</section>
+<footer class="muted"><span>Benchmark nodes run separately from the quota demo. The first 2 seconds are warm-up.</span><span id="source"></span></footer>
+</div>
+<div id="demo" hidden>
+<h1>Cluster overview</h1><div id="policy">Waiting for quota settings</div>
+<section class="grid">
+<div><span class="metric">Decisions / sec</span><strong id="rate">—</strong></div>
+<div><span class="metric">Allowed</span><strong id="allowed" class="good">—</strong></div>
+<div><span class="metric">Rate limited</span><strong id="denied" class="bad">—</strong></div>
+<div><span class="metric">Active keys</span><strong id="keys">—</strong></div>
+</section>
+<section>
+<div class="row"><h2>Decision rate</h2><div class="muted"><span class="good">● Allowed</span> &nbsp; <span class="bad">● Rate limited</span> &nbsp; · &nbsp; Last 60 samples</div></div>
+<svg id="chart" viewBox="0 0 900 135" preserveAspectRatio="none" role="img" aria-label="Stacked decision rates for the last 60 samples"></svg>
+<div class="row muted"><span id="peak">Waiting for requests</span><span>Updates every second</span></div>
+</section>
+<section>
+<div class="row"><h2>Try a quota</h2><span class="muted">These requests spend real tokens on this cluster.</span></div>
+<form id="check">
+<select id="kind" aria-label="Key type"><option value="user">User ID</option><option value="ip">IP address</option></select>
+<input id="value" aria-label="Key" value="42" maxlength="45" required>
+<button type="submit" value="1">Send once</button><button type="submit" value="10">Burst × 10</button>
+</form>
+<div id="result" role="status">Send a request to see its owner, decision and remaining quota.</div>
+</section>
+<section><div class="row"><h2>Shard owners</h2><span class="muted" id="capacity"></span></div><div id="nodes"></div></section>
+<footer class="muted">Totals cover the current lifetime of each process. Load tests use separate nodes.</footer>
+</div></main>
+<script>
+const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US');
+let prev, samples=[];
+function plot(allowed,denied){
+  samples.push([allowed,denied]);
+  if(samples.length>60) samples.shift();
+  const peak=Math.max(1,...samples.map(([a,d])=>a+d));
+  const chart=el('chart');
+  chart.replaceChildren();
+  function rect(x,y,w,h,color){
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    for (const [k,v] of Object.entries({x,y,width:w,height:h,fill:color})) r.setAttribute(k,v);
+    chart.appendChild(r);
+  }
+  for(let y=2;y<=134;y+=33) rect(0,y,900,1,'#dfebe8');
+  samples.forEach(([a,d],i)=>{
+    const x=(60-samples.length+i)*15+2, k=132/peak;
+    rect(x,134-a*k,11,a*k,'#00845f');
+    rect(x,134-(a+d)*k,11,d*k,'#d7683b');
+  });
+  el('peak').textContent=samples.some(([a,d])=>a+d) ? 'Peak '+fmt(Math.round(peak))+' decisions/s':'Waiting for requests';
+}
+function row(values){
+  const node=document.createElement('div');
+  node.className='node';
+  for(const item of values){
+    const cell=document.createElement('span');
+    cell.textContent=item;
+    node.appendChild(cell);
+  }
+  return node;
+}
+async function refresh(){
+  try {
+    const response=await fetch('/stats');
+    const nodes=await response.json(), live=nodes.filter(n=>!n.unavailable);
+    const sum=field=>live.reduce((total,n)=>total+n[field],0);
+    const status=el('status'), healthy=live.length===nodes.length;
+    status.textContent='Demo · '+live.length+' / '+nodes.length+' online';
+    status.className=healthy?'good':'bad';
+    const cfg=live[0];
+    el('policy').textContent=cfg ? (cfg.policy==='token'?'Token bucket':'Sliding window')+
+      ' · '+fmt(cfg.limit)+' requests per '+cfg.window_ms/1000+' s per key · 256 virtual shards':'Owners unavailable';
+    el('capacity').textContent=fmt(sum('full'))+' capacity errors · '+fmt(sum('expired'))+' keys expired';
+    el('nodes').replaceChildren(row(['Node','Allowed','Limited','Keys']),...nodes.map(n=>
+      row(n.unavailable ? ['#'+n.node+' offline','—','—','—'] :
+        ['#'+n.node+' online',fmt(n.allowed),fmt(n.denied),fmt(n.keys)])));
+    for(const k of ['allowed','denied','keys']) el(k).textContent=healthy?fmt(sum(k)):'—';
+    const now=performance.now(), a=sum('allowed'),d=sum('denied');
+    if(healthy && prev && a>=prev.a && d>=prev.d){
+      const t=(now-prev.now)/1000;
+      el('rate').textContent=fmt(Math.round((a-prev.a+d-prev.d)/t));
+      plot((a-prev.a)/t,(d-prev.d)/t);
+    } else el('rate').textContent='—';
+    prev=healthy?{a,d,now}:null;
+  } catch{
+    prev=null;
+    el('status').textContent='Disconnected';
+    el('status').className='bad';
+    for(const k of ['rate','allowed','denied','keys']) el(k).textContent='—';
+  }
+  setTimeout(refresh,1000);
+}
+el('kind').onchange=()=>el('value').value=el('kind').value==='ip'?'192.0.2.1':'42';
+el('check').onsubmit=async event=>{
+  event.preventDefault();
+  const count=Number(event.submitter?.value||1), result=el('result');
+  const body=JSON.stringify({kind:el('kind').value,value:el('value').value.trim()});
+  const buttons=document.querySelectorAll('#check button');
+  buttons.forEach(b=>b.disabled=true);
+  result.textContent='Checking…';
+  try {
+    let accepted=0,last;
+    for(let i=0;i<count;++i){
+      const response=await fetch('/check',{method:'POST',headers:{'Content-Type':'application/json'},body});
+      last=await response.json();
+      if(last.error) throw Error(last.error);
+      accepted+=Number(last.allowed);
+    }
+    result.className=accepted===count?'good':'bad';
+    result.textContent='Node #'+last.node+' · '+accepted+' allowed · '+(count-accepted)+' limited · '+
+      last.remaining+' remaining'+(last.allowed?'':' · Retry after '+last.retry_after_ms+' ms');
+  } catch(error){result.className='bad';result.textContent=error.message}
+  finally {buttons.forEach(b=>b.disabled=false)}
+};
+refresh();
+const $=el, text=(id,value)=>$(id).textContent=value;
+const colors=['#00866b','#2b65d9','#8550c4'];
+const lab=n=>n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1000?+(n/1000).toFixed(1)+'k':String(+n.toFixed(1));
+const svgNS='http://www.w3.org/2000/svg';
+function plotLines(id,data,series,duration){
+  const svg=$(id), width=Math.max(240,svg.getBoundingClientRect().width), height=184;
+  const x0=46,x1=width-15,y0=12,y1=155;
+  const peak=Math.max(4,...data.flatMap(d=>series.map(s=>s[2](d))));
+  const step=Math.pow(10,Math.floor(Math.log10(peak/4)))/2;
+  const top=data.length?4*step*Math.ceil(peak/(4*step)):1;
+  const x=t=>x0+(x1-x0)*t/duration, y=v=>y1-(y1-y0)*v/top;
+  svg.replaceChildren();
+  svg.setAttribute('viewBox','0 0 '+width+' '+height);
+  function add(tag,attrs,content){
+    const e=document.createElementNS(svgNS,tag);
+    for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+    if(content!=null)e.textContent=content;
+    svg.appendChild(e);
+    return e;
+  }
+  const font={'font-size':11,fill:'#60738d'};
+  for(let i=0;i<=4;i++){
+    const h=y(i*top/4);
+    add('line',{x1:x0,x2:x1,y1:h,y2:h,stroke:'#e1e8f1'});
+    if(data.length || i===0)add('text',{...font,x:x0-8,y:h+4,'text-anchor':'end'},lab(i*top/4));
+  }
+  const ticks=Math.min(duration,duration%6===0?6:5);
+  for(let i=0;i<=ticks;i++){
+    const t=i*duration/ticks;
+    add('text',{...font,x:x(t),y:177,'text-anchor':'middle'},+t.toFixed(1)+'s');
+  }
+  svg.nextElementSibling.hidden=!!data.length;
+  if(!data.length)return;
+  for(const [name,color,get] of series){
+    const points=data.map(d=>[x(d.second),y(get(d))]);
+    const line=points.map(p=>p.join(',')).join(' ');
+    if(name==='Total'||name==='p99'){
+      add('polygon',{points:points[0][0]+','+y1+' '+line+' '+points[points.length-1][0]+','+y1,fill:color,opacity:.055});
+    }
+    add('polyline',{points:line,stroke:color,'stroke-width':2.1,'stroke-linejoin':'round',fill:'none'});
+    const [cx,cy]=points[points.length-1];
+    add('circle',{cx,cy,r:3.3,fill:color,stroke:'white','stroke-width':1});
+  }
+  for(const d of data){
+    const w=(x1-x0)/duration;
+    const tip=add('rect',{x:x(d.second)-w/2,y:0,width:w,height:y1,fill:'transparent'});
+    const title=document.createElementNS(svgNS,'title');
+    title.textContent=d.second+' s · '+series.map(([label,,get])=>label+' '+fmt(get(d))).join(' · ');
+    tip.appendChild(title);
+  }
+}
+let state={phase:'idle',samples:[]},busy=false,offline=true,timer,controller,reportURL;
+const active=()=>['warmup','running'].includes(state.phase);
+function controls(){
+  const on=active();
+  $('run').disabled=offline||busy||(on && state.source==='terminal');
+  $('run').className=on?'stop':'';
+  text('action',on?(state.source==='terminal'?'CLI running':'Stop test'):'Start Load Test');
+  $('mode').disabled=$('duration').disabled=on||busy;
+}
+function graphs(){
+  if($('benchmark').hidden)return;
+  const duration=state.duration||Number($('duration').value);
+  plotLines('traffic',state.samples,[['Total',colors[1],d=>d.rps],['Allowed',colors[0],d=>d.allowed],['Limited','#ce5823',d=>d.denied]],duration);
+  plotLines('latency',state.samples,['p50','p95','p99'].map((k,i)=>[k,colors[i],d=>d.batch_us[k]]),duration);
+}
+function render(s){
+  const data=s.samples, r=s.report, frame=data[data.length-1], on=active();
+  const count=s.nodes||4, duration=s.duration||Number($('duration').value);
+  const name=s.policy==='sliding'?'Sliding window':'Token bucket';
+  const targeted=s.target||s.min_allowed;
+  text('goal',s.source==='terminal'?
+    (targeted?'Terminal targets · '+fmt(s.target)+' RPS · '+fmt(s.min_allowed)+' allowed / sec':'Terminal benchmark · no throughput threshold'):
+    'Target 1,000,000 accepted requests every second.');
+  const outcome=r?(r.passed?(targeted?'Passed':'Complete'):(targeted?'Target missed':'Check failed')):'';
+  const labels={idle:'Ready',warmup:'Warming up',running:'Running',complete:outcome,stopped:'Stopped',error:'Failed'};
+  text('phase',labels[s.phase]);
+  $('phase').className='dot'+(on||r?.passed?' on':(s.phase==='error'||(r&&!r.passed))?' bad':'');
+  text('elapsed',data.length+' / '+duration+' s');
+  $('fill').style.width=(100*data.length/duration)+'%';
+  text('config',(s.policy?name+' · ':'')+count+' nodes · '+(s.connections||16)+' connections · '+(s.pipeline||16)+' requests per batch');
+  text('source',s.source?(s.source==='terminal'?'Terminal':'Dashboard')+' run'+(r?' · '+new Date(r.started_utc).toLocaleTimeString():''):'');
+  text('message',s.error||'');
+  $('message').hidden=!s.error;
+  if(on&&s.source==='dashboard'){
+    $('mode').value=s.policy;
+    $('duration').value=String(s.duration);
+  }
+  if(reportURL){URL.revokeObjectURL(reportURL);reportURL=null}
+  $('save').hidden=!r;
+  if(r){
+    reportURL=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));
+    $('save').href=reportURL;
+  }
+  const values=r||frame, totals={allowed:0,denied:0};
+  for(const d of data){totals.allowed+=d.allowed;totals.denied+=d.denied}
+  const a=r?r.allowed:totals.allowed,b=r?r.denied:totals.denied;
+  const rateLabel=r?'Average RPS':on||!frame?'Live RPS':'Last RPS';
+  text('rpsLabel',rateLabel);text('nodeRate',rateLabel);
+  text('acceptLabel',r?'Avg allowed / sec':'Allowed / sec');
+  text('rejectLabel',r?'Avg limited / sec':'Rate limited / sec');
+  text('rps',values?fmt(Math.round(values.rps)):'—');
+  text('accept',values?fmt(r?Math.round(a/r.seconds):frame.allowed):'—');
+  text('reject',values?fmt(r?Math.round(b/r.seconds):frame.denied):'—');
+  text('p99',values?fmt(values.batch_us.p99)+' µs':'—');
+  text('median',values?'p50 '+fmt(values.batch_us.p50)+' · p95 '+fmt(values.batch_us.p95)+' µs':'Microseconds');
+  text('volume',values?fmt(a+b)+' verified':'Verified requests');
+  text('acceptedTotal',values?fmt(a)+' total':'HTTP 200');
+  text('rejectedTotal',values?fmt(b)+' total':'HTTP 429');
+  text('slowest',data.length?'Lowest allowed rate · '+fmt(Math.min(...data.map(d=>d.allowed)))+' / sec':'');
+  text('worst',data.length?'Highest one-second p99 · '+fmt(Math.max(...data.map(d=>d.batch_us.p99)))+' µs':'');
+  text('basis',r?'Run totals · warm-up excluded':frame?'Counts for second '+frame.second:'Waiting for the first full second');
+  $('benchNodes').replaceChildren();
+  for(let i=0;i<count;i++){
+    const n=values?.by_node[i],row=$('benchNodes').insertRow();
+    const total=n?n.allowed+n.denied:0, share=total/((r?r.verified:frame?.rps)||1)*100;
+    const cells=['Node '+i,n?fmt(r?Math.round(total/r.seconds):total):'—',n?fmt(n.allowed):'—',n?fmt(n.denied):'—',n?share.toFixed(1)+'%':'—'];
+    for(const c of cells)row.insertCell().textContent=c;
+    if(n){
+      const bar=document.createElement('span');
+      bar.className='share';
+      const fill=document.createElement('b');fill.style.width=share+'%';
+      bar.appendChild(fill);row.lastElementChild.prepend(bar);
+    }
+  }
+  graphs();controls();
+}
+async function watch(){
+  clearTimeout(timer);
+  if(controller)controller.abort();
+  const request=controller=new AbortController();
+  try{
+    const response=await fetch('/benchmark',{signal:request.signal});
+    if(!response.ok)throw Error('Status unavailable');
+    const next=await response.json();
+    if(request!==controller)return;
+    const changed=offline||state.phase!==next.phase||state.id!==next.id||state.samples.length!==next.samples.length;
+    offline=false;state=next;
+    if(changed)render(state);
+    else controls();
+  } catch(e){
+    if(request!==controller)return;
+    offline=true;controls();
+    text('message','Dashboard disconnected. Showing the last sample while reconnecting.');
+    $('message').hidden=false;
+  }
+  if(request===controller)timer=setTimeout(watch,active()?500:1000);
+}
+$('controls').onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||offline)return;
+  const stop=active(), payload=stop?{id:state.id}:{seconds:Number($('duration').value),policy:$('mode').value};
+  busy=true;controls();$('message').hidden=true;
+  try{
+    const res=await fetch('/benchmark/'+(stop?'stop':'start'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!res.ok)throw Error((await res.json()).error);
+  }catch(e){text('message',e.message);$('message').hidden=false}
+  finally{busy=false;await watch()}
+};
+$('duration').onchange=()=>{if(state.phase==='idle')render(state)};
+function tab(demo){
+  $('demo').hidden=!demo;$('benchmark').hidden=demo;
+  $('benchTab').setAttribute('aria-pressed',String(!demo));
+  $('demoTab').setAttribute('aria-pressed',String(demo));
+  if(!demo)graphs();
+}
+$('benchTab').onclick=()=>tab(false);
+$('demoTab').onclick=()=>tab(true);
+window.addEventListener('resize',graphs);
+render(state);watch();
+
+</script>
+</html>

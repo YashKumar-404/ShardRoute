@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!src/
+!src/**
+!dashboard/
+!dashboard/**
+!client.py
+!nodes.py
+!demo.py
+!Makefile
+!bench/
+!bench/**

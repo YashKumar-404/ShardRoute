@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: ShardRoute
+  version: 2.0.0
+  description: Distributed rate limiting across 256 virtual shards with static ownership.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /v1/shard/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Canonical decimal string in the inclusive range 0 to 18446744073709551615.
+        schema:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,19})$'
+        example: '42'
+    get:
+      operationId: getShard
+      summary: Find the partition for an ID
+      responses:
+        '200':
+          description: Partition assignment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, shard]
+                properties:
+                  id:
+                    type: string
+                    example: '42'
+                  shard:
+                    type: integer
+                    minimum: 0
+                    maximum: 255
+                    example: 149
+        '400':
+          description: Malformed or out-of-range ID
+          content:
+            application/json:
+              example: {error: invalid_id}
+    head:
+      operationId: checkShard
+      responses:
+        '200':
+          description: Valid key
+        '400':
+          description: Invalid key
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              example: {ok: true}
+    head:
+      operationId: checkHealth
+      responses:
+        '200':
+          description: Ready
+  /v1/limit/{kind}/{key}:
+    post:
+      operationId: checkLimit
+      summary: Atomically spend one unit on the owner of a user or IP key
+      description: Send an empty body. Only the authoritative owner processes this key.
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema: {type: string, enum: [user, ip]}
+        - in: path
+          name: key
+          required: true
+          description: Canonical decimal uint64 or a literal IPv4 or IPv6 address without zone identifier.
+          schema: {type: string}
+          example: '42'
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Decision'}
+        '429':
+          description: Quota exhausted
+          headers:
+            Retry-After:
+              description: Seconds until the next available permit, rounded up
+              schema: {type: integer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Decision'}
+        '400':
+          description: Invalid key, framing or non-empty body
+        '405':
+          description: Only POST may mutate quota
+        '421':
+          description: Sent to a different owner. Includes the expected zero-based owner index.
+          content:
+            application/json:
+              example: {error: wrong_owner, owner: 1}
+        '503':
+          description: Key capacity reached. The caller must refuse the operation.
+  /v1/stats:
+    get:
+      operationId: readStats
+      summary: Read node counters, key count and current policy
+      responses:
+        '200':
+          description: Local snapshot of process lifetime counters
+          content:
+            application/json:
+              example: {node: 0, nodes: 1, policy: token, limit: 100, window_ms: 1000, keys: 1, max_keys: 65536, allowed: 2, denied: 1, full: 0, expired: 0}
+components:
+  schemas:
+    Decision:
+      type: object
+      required: [allowed, key, node, limit, remaining, reset_in_ms, retry_after_ms]
+      properties:
+        allowed: {type: boolean, example: true}
+        key: {type: string, example: user/42}
+        node: {type: integer, minimum: 0, example: 0}
+        limit: {type: integer, minimum: 1, example: 100}
+        remaining: {type: integer, minimum: 0, example: 99}
+        reset_in_ms:
+          description: Time until the entire quota recovers with no further admissions
+          type: integer
+          example: 10
+        retry_after_ms:
+          description: Zero on success or time to the next permit after a denial
+          type: integer
+          example: 0
